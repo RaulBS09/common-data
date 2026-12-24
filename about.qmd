@@ -1,0 +1,18 @@
+---
+title: "Sobre mí"
+---
+
+## common-data
+
+Soy ingeniero de datos con más de 8 años de experiencia. Este proyecto nace de la convicción de que los datos y la IA no deben ser herramientas exclusivas para concentrar riqueza, sino para contar historias que ayuden a entender la realidad y mejorar la sociedad.
+
+Aquí publico análisis sobre vivienda, desigualdad, medio ambiente y otros temas sociales, siempre con **datos abiertos** y **código reproducible**.
+
+### ¿Qué encontrarás aquí?
+
+- **Historias para el público general:** análisis accesibles sobre temas sociales y medioambientales.
+- **Análisis técnicos:** pipelines de datos, notebooks y metodología para que otros profesionales puedan revisar, reproducir y aportar.
+
+### Contacto
+
+- GitHub: [TU_USUARIO/common-data](https://github.com/TU_USUARIO/common-data)

@@ -1,0 +1,25 @@
+---
+title: "common-data"
+description: "Datos para el bien común"
+---
+
+## Datos para el bien común
+
+common-data es un proyecto de divulgación progresista que combina **ingeniería de datos**, **IA** y **repositorios de datos abiertos** para contar historias sobre temas sociales y medioambientales.
+
+La misión es simple: usar los datos para el bien común, especialmente en tiempos en que la IA y el uso de los datos parecen emplearse principalmente para hacer más ricos a los que ya son ricos, en lugar de democratizar su uso para el beneficio de la mayoría.
+
+### Dos formas de leer este proyecto
+
+- **Historias:** publicaciones para el público general, con conclusiones accesibles y contexto social.
+- **Análisis técnicos:** publicaciones para profesionales y aficionados de los datos, con código, metodología y datos abiertos reproducibles.
+
+### Primer tema
+
+[Show Me a Hero: vivienda pública, segregación y el coste de hacer lo correcto](stories/show-me-a-hero.qmd) — análisis de la miniserie de HBO y comparación con la situación actual de la vivienda pública.
+
+### ¿Quién está detrás?
+
+Soy ingeniero de datos con más de 8 años de experiencia. Este proyecto nace de la convicción de que los datos y la IA no deben ser herramientas exclusivas para concentrar riqueza, sino para contar historias que ayuden a entender la realidad y mejorar la sociedad.
+
+[Ver más sobre mí →](about.qmd)

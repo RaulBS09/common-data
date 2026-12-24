@@ -1,0 +1,32 @@
+---
+title: "Show Me a Hero: vivienda pública, segregación y el coste de hacer lo correcto"
+description: "Análisis de la miniserie de HBO sobre Yonkers y la lucha por la vivienda pública"
+date: "2024-01-01"
+categories: [divulgación, vivienda, justicia social]
+---
+
+## ¿De qué trata "Show Me a Hero"?
+
+"Show Me a Hero" es una miniserie de HBO de 2015 basada en el libro de Lisa Belkin. Cuenta la historia de **Yonkers, Nueva York**, a finales de los años 80, cuando una orden judicial obligó a la ciudad a construir viviendas públicas en barrios blancos y adinerados para desegregar la ciudad.
+
+El protagonista es **Nick Wasicsko**, un alcalde joven e idealista que intenta cumplir la orden judicial a pesar de la oposición feroz de sus propios vecinos.
+
+## Lo que representan los personajes
+
+- **Nick Wasicsko**: el político que intenta hacer lo correcto, incluso cuando eso le cuesta la carrera y la salud mental. Representa la dificultad de gobernar con principios en un sistema que premia el populismo corto.
+- **Mary Dorman y los vecinos del Eastside**: representan el NIMBYismo ("Not In My Backyard") y el miedo al cambio que a menudo se esconde detrás de argumentos aparentemente neutrales.
+- **Los residentes del lado oeste**: representan a las comunidades que históricamente han sido relegadas a viviendas precarias y que luchan por acceder a un techo digno.
+
+## Datos de aquella época
+
+- Yonkers era una de las ciudades más segregadas del norte de Estados Unidos.
+- La orden judicial surgió porque la ciudad concentraba la vivienda pública casi exclusivamente en barrios de minorías.
+- La ciudad se negó a cumplir durante años, acumulando multas diarias que llegaron a cifras millonarias.
+
+## ¿Y hoy?
+
+La crisis de la vivienda pública no es cosa del pasado. En España, Estados Unidos y gran parte de Europa, la falta de vivienda asequible, la especulación inmobiliaria y la desinversión en vivienda pública siguen golpeando a los mismos colectivos.
+
+El dilema de Yonkers sigue vigente: ¿estamos dispuestos a compartir el espacio urbano y asumir nuestra responsabilidad colectiva con quien más lo necesita?
+
+[Leer el análisis técnico →](posts/01-show-me-a-hero-tecnico.qmd)

@@ -1,0 +1,43 @@
+# Quarto
+_site/
+_site_files/
+*.qmd.lock
+*.html
+freestyle.jl
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+lib/
+lib64/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Jupyter / Quarto notebooks
+.ipynb_checkpoints/
+*.ipynb
+
+# Data (se versionan los metadatos, no los archivos pesados)
+data/*.csv
+data/*.parquet
+data/*.zip
+data/*.json
+!data/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db

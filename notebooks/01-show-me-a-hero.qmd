@@ -1,0 +1,29 @@
+---
+title: "Notebook: Show Me a Hero - ETL y análisis de vivienda pública"
+format: ipynb
+execute:
+  echo: true
+---
+
+```{python}
+# | label: extract
+import pandas as pd
+
+# TODO: Cargar datos de vivienda pública de Yonkers
+# df = pd.read_csv("../data/raw/yonkers-housing.csv")
+# display(df.head())
+```
+
+```{python}
+# | label: transform
+# TODO: Limpieza y transformación
+# df_clean = df.dropna()
+# display(df_clean.info())
+```
+
+```{python}
+# | label: visualize
+# import plotly.express as px
+# fig = px.bar(...)
+# fig.show()
+```

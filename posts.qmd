@@ -1,0 +1,11 @@
+---
+title: "Análisis técnicos"
+---
+
+# Análisis técnicos
+
+Publicaciones para profesionales y aficionados de los datos, con código, metodología y datos abiertos reproducibles.
+
+## Últimos análisis
+
+- [Show Me a Hero: análisis técnico de la vivienda pública en Yonkers](posts/01-show-me-a-hero-tecnico.qmd)

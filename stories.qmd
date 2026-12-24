@@ -1,0 +1,11 @@
+---
+title: "Historias (divulgación)"
+---
+
+# Historias
+
+Publicaciones para el público general con conclusiones accesibles y contexto social.
+
+## Todas las historias
+
+- [Show Me a Hero: vivienda pública, segregación y el coste de hacer lo correcto](stories/show-me-a-hero.qmd)

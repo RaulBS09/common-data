@@ -1,0 +1,31 @@
+project:
+  type: website
+  output-dir: _site
+
+website:
+  title: "common-data"
+  page-navigation: true
+  description: "Datos para el bien común — divulgación progresista con ingeniería de datos e IA"
+  navbar:
+    left:
+      - text: "Historias (divulgación)"
+        href: stories.qmd
+      - text: "Análisis técnicos"
+        href: posts.qmd
+      - about.qmd
+    right:
+      - icon: github
+        href: https://github.com/TU_USUARIO/common-data
+
+format:
+  html:
+    theme: cosmo
+    code-tools: true
+
+blog:
+  type: posts
+  listing:
+    type: card
+    categories: true
+    contents: true
+    sort-by: date

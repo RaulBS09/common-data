@@ -1,0 +1,68 @@
+---
+title: "Show Me a Hero: análisis técnico de la vivienda pública en Yonkers"
+description: "Notebook de ingeniería de datos sobre la miniserie de HBO y la vivienda pública"
+date: "2024-01-01"
+categories: [técnico, vivienda, datos-abiertos, python]
+format:
+  html:
+    code-tools: true
+    code-fold: true
+execute:
+  echo: true
+---
+
+## Objetivo
+
+Este post analiza los datos detrás de la historia de Yonkers, NY, contada en la miniserie "Show Me a Hero", y compara la situación de la vivienda pública de aquella época con la actualidad.
+
+## Fuentes de datos
+
+- [US Census Bureau](https://www.census.gov/)
+- [HUD - Department of Housing and Urban Development](https://www.hud.gov/)
+- Datos históricos de la ciudad de Yonkers
+- Libro "Show Me a Hero" de Lisa Belkin
+
+## Pipeline de ingeniería de datos
+
+A continuación se presenta el flujo ETL (extracción, transformación y carga) utilizado para este análisis.
+
+```{python}
+# | label: setup
+# | echo: true
+
+import pandas as pd
+import plotly.express as px
+
+# Placeholder: carga de datos
+# df = pd.read_csv("../../data/raw/yonkers-housing.csv")
+print("Entorno listo para análisis de vivienda pública.")
+```
+
+### 1. Extracción de datos
+
+Descarga de datos abiertos de vivienda pública y demografía de Yonkers desde fuentes oficiales.
+
+### 2. Limpieza y transformación
+
+Estandarización de columnas, tratamiento de nulos y agregación por año y barrio.
+
+### 3. Visualización
+
+Evolución de unidades de vivienda pública, segregación residencial y comparación con la media nacional.
+
+### 4. Conclusiones técnicas
+
+- La segregación residencial en Yonkers no fue accidental, sino producto de políticas de zonificación y ubicación de vivienda pública.
+- El costo político y financiero de incumplir una orden judicial de desegregación fue sustancial para la ciudad.
+
+## Reproducibilidad
+
+Los scripts y datos utilizados están disponibles en el repositorio. Las contribuciones son bienvenidas: abre un issue o envía un pull request si quieres mejorar el análisis o añadir nuevas fuentes de datos.
+
+```{python}
+# | label: save-output
+# | echo: false
+
+# Placeholder para guardar resultados
+print("Resultados listos para exportar.")
+```
