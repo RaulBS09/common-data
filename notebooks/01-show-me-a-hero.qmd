@@ -1,29 +1,343 @@
 ---
-title: "Notebook: Show Me a Hero - ETL y análisis de vivienda pública"
-format: ipynb
+title: "Show Me a Hero: ETL y análisis comparativo de vivienda pública — Yonkers vs L'Hospitalet"
+description: "Notebook de ingeniería de datos que compara la evolución de la vivienda pública en Yonkers (EE. UU.) y L'Hospitalet de Llobregat (España), desde la época de la serie de HBO hasta la actualidad"
+date: "2024-01-01"
+categories: [técnico, vivienda, datos-abiertos, python, etl]
+format:
+  html:
+    code-tools: true
+    code-fold: true
 execute:
   echo: true
+  warning: false
 ---
 
+## 1. Contexto y objetivos
+
+Este notebook implementa el pipeline ETL (extracción, transformación y carga) para el primer post de **common-data**, comparando la evolución de la vivienda pública y asistida en dos ciudades similares por tamaño y rol urbano:
+
+- **Yonkers, Nueva York (EE. UU.)**: escenario de la miniserie *Show Me a Hero* (finales de los 80 / principios de los 90). Ciudad satélite de Nueva York con ~190.000 habitantes en 1990, condenada por segregación residencial y obligada por orden judicial a dispersar su vivienda pública.
+- **L'Hospitalet de Llobregat (España)**: segunda ciudad de Cataluña, satélite de Barcelona, con ~270.000 habitantes actuales. Mantiene un modelo más cercano a la vivienda pública/protegida, aunque con presiones similares de alquiler y segregación.
+
+**Pregunta de análisis:** ¿cómo evolucionó la vivienda asistida en ambas ciudades y qué efecto tuvo el cambio de modelo (vivienda pública directa → vales de alquiler en EE. UU. vs. apuesta mantenida por lo público/protegido en España)?
+
+---
+
+## 2. Fuentes de datos
+
+Todas las fuentes se documentan en `data/fuentes.md`. Los archivos descargados se guardan en `data/raw/` y **no se versionan en Git**.
+
+| Ciudad | Fuente | Tipo | Periodo |
+|--------|--------|------|---------|
+| Yonkers | US Census Bureau (decenal + ACS) | Población, vivienda, alquiler, valor | 1990, 2000, 2010, 2020 |
+| Yonkers | HUD Consolidated Plan 1995 | Stock, MHA, Section 8, segregación | 1990 |
+| Yonkers | HUD PHA dataset (NY003) | Vivienda pública y vouchers actuales | 2024-2026 |
+| L'Hospitalet | IDESCAT (PMH, EP, CENSPH) | Población y stock de viviendas | 1981-2022 |
+| L'Hospitalet | IDESCAT / Generalitat de Catalunya | Rentas y contratos de alquiler | 2025-2026 |
+| L'Hospitalet | Datos abiertos municipales | Vivienda protegida, alquiler social | Pendiente (verificar acceso) |
+
+---
+
+## 3. Entorno y librerías
+
 ```{python}
-# | label: extract
+# | label: setup
+# | echo: true
+
 import pandas as pd
+import numpy as np
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+import json
+from pathlib import Path
 
-# TODO: Cargar datos de vivienda pública de Yonkers
-# df = pd.read_csv("../data/raw/yonkers-housing.csv")
-# display(df.head())
+# Configuración de visualización
+px.defaults.template = "plotly_white"
+
+# Rutas del proyecto
+DATA_RAW = Path("../data/raw")
+DATA_PROCESSED = Path("../data/processed")
+
+print("Entorno cargado. Librerías:", pd.__version__, np.__version__)
 ```
 
-```{python}
-# | label: transform
-# TODO: Limpieza y transformación
-# df_clean = df.dropna()
-# display(df_clean.info())
-```
+---
+
+## 4. ETL — Yonkers (EE. UU.)
+
+### 4.1 Extracción: US Census Bureau
+
+La API del Census permite consultar tablas decenales y ACS. A continuación se muestra el esqueleto de conexión. Reemplaza `TU_API_KEY` por una clave gratuita de [census.gov](https://api.census.gov/data/key_signup.html) si vas a hacer muchas consultas.
 
 ```{python}
-# | label: visualize
-# import plotly.express as px
-# fig = px.bar(...)
+# | label: extract-yonkers-census
+# | echo: true
+
+import requests
+
+# Ejemplo de endpoint (sin clave, con límites de tasa)
+CENSUS_API_BASE = "https://api.census.gov/data"
+
+def get_census_data(dataset, year, variables, fips_state="36", fips_place="86670"):
+    """
+    Consulta la API del US Census para Yonkers city, NY.
+    fips_state: 36 = Nueva York
+    fips_place: 86670 = Yonkers city
+    """
+    url = f"{CENSUS_API_BASE}/{dataset}/{year}"
+    params = {
+        "get": ",".join(variables),
+        "for": f"place:{fips_place}",
+        "in": f"state:{fips_state}",
+    }
+    # headers = {"key": "TU_API_KEY"}  # descomentar si se usa clave
+    response = requests.get(url, params=params)  # , headers=headers)
+    response.raise_for_status()
+    return response.json()
+
+# Variables ejemplo para 2020 (DP05 - perfil demográfico)
+# variables_2020 = ["NAME", "P1_001N", "P1_002N", "P1_003N"]  # población total, blanca, negra
+# data = get_census_data("dec/pl", 2020, variables_2020)
+# print(data[:5])
+
+print("Función de extracción Census lista. Variables pendientes de definir por dataset.")
+```
+
+### 4.2 Extracción: HUD PHA dataset (vivienda pública actual)
+
+```{python}
+# | label: extract-yonkers-hud
+# | echo: true
+
+# HUD eGIS ArcGIS REST service para autoridades de vivienda pública
+HUD_PHA_URL = "https://egis.hud.gov/arcgis/rest/services/cpdmaps/pih/MapServer/5/query"
+
+def get_hud_pha_data(participant_code="NY003"):
+    """
+    Consulta la capa de autoridades de vivienda pública de HUD.
+    participant_code: NY003 = Municipal Housing Authority for the City of Yonkers
+    """
+    params = {
+        "where": f"PARTICIPANT_CODE = '{participant_code}'",
+        "outFields": "*",
+        "f": "json",
+    }
+    response = requests.get(HUD_PHA_URL, params=params)
+    response.raise_for_status()
+    return response.json()
+
+# pha_data = get_hud_pha_data()
+# print(json.dumps(pha_data, indent=2)[:1000])
+
+print("Función de extracción HUD PHA lista.")
+```
+
+### 4.3 Limpieza y transformación (Yonkers)
+
+```{python}
+# | label: transform-yonkers
+# | echo: true
+
+# Placeholder: estructura esperada del DataFrame limpio para Yonkers
+yonkers_schema = {
+    "anio": int,
+    "poblacion": int,
+    "viviendas_totales": int,
+    "viviendas_ocupadas": int,
+    "viviendas_alquiler": int,
+    "viviendas_propiedad": int,
+    "valor_medio_vivienda": float,  # USD del año, ajustar por inflación
+    "alquiler_medio": float,
+    "vivienda_publica_unidades": int,
+    "section8_vales": int,
+    "poblacion_minoritaria_pct": float,
+}
+
+print("Esquema de Yonkers definido. Pendiente de cargar datos reales.")
+```
+
+---
+
+## 5. ETL — L'Hospitalet de Llobregat (España)
+
+### 5.1 Extracción: IDESCAT
+
+IDESCAT publica datos mediante su portal web y, en algunos casos, servicios de consulta. El esqueleto muestra cómo se conectaría a sus tablas de población y vivienda.
+
+```{python}
+# | label: extract-lhospitalet-idescat
+# | echo: true
+
+IDESCAT_BASE = "https://www.idescat.cat"
+
+def get_idescat_population(municipality_code="081017"):
+    """
+    Consulta población de L'Hospitalet desde IDESCAT (Padrón Municipal).
+    municipality_code: 081017 = L'Hospitalet de Llobregat
+    """
+    # Ejemplo de URL (ajustar según endpoint real de IDESCAT)
+    url = f"{IDESCAT_BASE}/pub?id=pmh&n=673&geo=mun%3A{municipality_code}&lang=es"
+    # Nota: muchos datasets de IDESCAT se descargan como CSV/Excel desde su portal web
+    # y no tienen API REST pública documentada.
+    print(f"Consulta IDESCAT PMH para municipio {municipality_code}")
+    return None  # placeholder
+
+# poblacion = get_idescat_population()
+print("Función de extracción IDESCAT lista. Pendiente de definir endpoint real.")
+```
+
+### 5.2 Extracción: Alquiler y contratos (Generalitat de Catalunya / IDESCAT)
+
+```{python}
+# | label: extract-lhospitalet-alquiler
+# | echo: true
+
+# Indicadores de alquiler de IDESCAT (Anuario Estadístico de Cataluña)
+# n=15708: contratos de alquiler; n=15709: rentas medias mensuales
+IDESCAT_INDICATORS = {
+    "contratos_alquiler": 15708,
+    "rentas_medias_mensuales": 15709,
+}
+
+print("Indicadores de alquiler IDESCAT identificados.")
+```
+
+### 5.3 Limpieza y transformación (L'Hospitalet)
+
+```{python}
+# | label: transform-lhospitalet
+# | echo: true
+
+lhospitalet_schema = {
+    "anio": int,
+    "poblacion": int,
+    "viviendas_totales": int,
+    "viviendas_ocupadas": int,
+    "viviendas_alquiler": int,
+    "viviendas_propiedad": int,
+    "vpo_viviendas_protegidas": int,
+    "alquiler_social_municipal": int,
+    "alquiler_medio_mensual": float,  # EUR
+    "contratos_alquiler": int,
+    "poblacion_extranjera_pct": float,
+}
+
+print("Esquema de L'Hospitalet definido. Pendiente de cargar datos reales.")
+```
+
+---
+
+## 6. Homogeneización de métricas
+
+Para que Yonkers y L'Hospitalet sean comparables, transformamos los datos a **tasas y porcentajes del parque total**, ajustando por inflación y moneda.
+
+```{python}
+# | label: homogenize
+# | echo: true
+
+def adjust_inflation_usd(value_usd, year_from, year_to=2024):
+    """
+    Ajusta un valor en dólares de un año dado a dólares de 2024 usando CPI de EE. UU.
+    Requiere serie de CPI (pendiente de cargar desde BLS o FRED).
+    """
+    # Placeholder
+    return value_usd
+
+def usd_to_eur(value_usd, year):
+    """
+    Convierte USD a EUR usando tipo de cambio medio del año.
+    Pendiente de cargar tipos de cambio históricos.
+    """
+    # Placeholder
+    return value_usd
+
+def calcular_tasa(valor, poblacion, base=1000):
+    """Calcula tasa por cada `base` habitantes."""
+    if poblacion == 0:
+        return 0
+    return (valor / poblacion) * base
+
+def calcular_porcentaje(valor, total):
+    """Calcula porcentaje sobre un total."""
+    if total == 0:
+        return 0
+    return (valor / total) * 100
+
+print("Funciones de homogeneización definidas.")
+```
+
+---
+
+## 7. Análisis comparativo
+
+### 7.1 Evolución de la población
+
+```{python}
+# | label: viz-poblacion
+# | echo: true
+
+# Placeholder: gráfico de líneas comparando población Yonkers vs L'Hospitalet
+# fig = px.line(...)
 # fig.show()
+
+print("Visualización de población pendiente de datos.")
 ```
+
+### 7.2 Vivienda asistida/protegida por cada 1.000 habitantes
+
+```{python}
+# | label: viz-vivienda-social
+# | echo: true
+
+# Placeholder: barras agrupadas 1990 vs 2024 para ambas ciudades
+print("Visualización de vivienda social pendiente de datos.")
+```
+
+### 7.3 Esfuerzo de alquiler (precio medio vs. ingreso)
+
+```{python}
+# | label: viz-alquiler
+# | echo: true
+
+# Placeholder: comparación de alquiler medio ajustado por inflación
+print("Visualización de alquiler pendiente de datos.")
+```
+
+### 7.4 Concentración territorial / segregación
+
+```{python}
+# | label: viz-segregacion
+# | echo: true
+
+# Placeholder: mapa o gráfico de concentración por barrio/sección censal
+print("Visualización de segregación pendiente de datos.")
+```
+
+---
+
+## 8. Conclusiones y limitaciones
+
+### 8.1 Hallazgos técnicos esperados
+
+- **Yonkers**: pasó de ~2.600 unidades de vivienda pública directa (1990) a 281 unidades + 5.133 vouchers Section 8 (actualidad). Cambio de modelo de propiedad pública a asistencia individualizada al mercado privado.
+- **L'Hospitalet**: mantiene apuesta por vivienda protegida y alquiler social municipal, aunque con listas de espera y presión de alquiler elevada (835-840 €/mes en 2025-2026).
+- **Comparativa**: las tasas de vivienda asistida por habitante y el % del parque total protegido permitirán ver qué modelo ha preservado más stock asequible.
+
+### 8.2 Limitaciones metodológicas
+
+1. **Definiciones no idénticas**: "public housing" (EE. UU.) ≠ "VPO / alquiler social" (España). Usamos "vivienda de titularidad pública o con protección oficial" como categoría paraguas.
+2. **Fechas desfasadas**: Censo EE. UU. decenal (1990, 2000, 2010, 2020); España usa padrón anual y censos 1991/2001/2011/2021.
+3. **Moneda e inflación**: ajustar USD y EUR por CPI/IPC respectivos y convertir a euros comunes.
+4. **Acceso a datos**: el portal `dadesobertes.l-h.cat` no resolvió DNS en el momento de este borrador; verificar acceso directo al ayuntamiento de L'Hospitalet.
+
+---
+
+## 9. Reproducibilidad y contribuciones
+
+Los scripts y datos utilizados están en este repositorio. Las contribuciones son bienvenidas:
+
+- Abre un **issue** si encuentras una fuente de datos mejor o detectas un error.
+- Envía un **pull request** si quieres añadir nuevas ciudades, años o visualizaciones.
+
+Todos los datos abiertos mantienen sus licencias originales.
