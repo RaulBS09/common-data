@@ -68,40 +68,191 @@ print("Entorno cargado. Librerías:", pd.__version__, np.__version__)
 
 ### 4.1 Extracción: US Census Bureau
 
-La API del Census permite consultar tablas decenales y ACS. A continuación se muestra el esqueleto de conexión. Reemplaza `TU_API_KEY` por una clave gratuita de [census.gov](https://api.census.gov/data/key_signup.html) si vas a hacer muchas consultas.
+La API del US Census permite consultar tablas decenales (2010, 2020) y ACS 5-year (periodos recientes).  
+A continuación se descargan los datos reales de **Yonkers city, NY** (state FIPS `36`, place FIPS `86670`) y se guardan en `data/raw/`.
+
+El mismo código está disponible como script independiente en `scripts/download_yonkers_data.py`.
 
 ```{python}
 # | label: extract-yonkers-census
 # | echo: true
 
+import json
 import requests
+from pathlib import Path
+from datetime import datetime
+from typing import Dict, List, Optional
 
-# Ejemplo de endpoint (sin clave, con límites de tasa)
-CENSUS_API_BASE = "https://api.census.gov/data"
+# --- Configuración ---
+BASE_URL = "https://api.census.gov/data"
+RAW_DIR = Path("../data/raw")
+RAW_DIR.mkdir(parents=True, exist_ok=True)
 
-def get_census_data(dataset, year, variables, fips_state="36", fips_place="86670"):
+STATE_FIPS = "36"    # Nueva York
+PLACE_FIPS = "86670" # Yonkers city
+
+# Variables del ACS 5-year (disponibles para 2015-2019, 2018-2022, etc.)
+ACS_VARIABLES: Dict[str, str] = {
+    "B01001_001E": "poblacion_total",
+    "B02001_002E": "blanca_sola",
+    "B02001_003E": "negra_afroamericana_sola",
+    "B03001_003E": "hispana_latina",
+    "B25001_001E": "viviendas_totales",
+    "B25003_002E": "viviendas_propietario",
+    "B25003_003E": "viviendas_inquilino",
+    "B25077_001E": "valor_medio_vivienda_propiedad",
+    "B25064_001E": "alquiler_medio_bruto",
+    "B19013_001E": "ingreso_medio_hogar",
+}
+
+# Variables del Decennial Census 2020 (PL 94-171)
+DEC_2020_VARIABLES: Dict[str, str] = {
+    "P1_001N": "poblacion_total",
+    "P1_002N": "blanca_sola",
+    "P1_003N": "negra_afroamericana_sola",
+    "H1_001N": "viviendas_totales",
+    "H1_002N": "viviendas_ocupadas",
+    "H1_003N": "viviendas_propietario",
+    "H1_004N": "viviendas_inquilino",
+}
+
+# Variables del Decennial Census 2010 (SF1)
+DEC_2010_VARIABLES: Dict[str, str] = {
+    "P0010001": "poblacion_total",
+    "P0070001": "blanca_sola",
+    "P0070002": "negra_afroamericana_sola",
+    "P0110001": "hispana_latina",
+    "H0010001": "viviendas_totales",
+    "H0030001": "viviendas_ocupadas",
+    "H0040001": "viviendas_propietario",
+    "H0050001": "viviendas_inquilino",
+}
+
+
+def save_json(data: dict, filename: str) -> Path:
+    path = RAW_DIR / filename
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    print(f"  [guardado] {path}")
+    return path
+
+
+def save_metadata(record: dict) -> None:
+    metadata_file = RAW_DIR / "download_metadata.json"
+    metadata: List[dict] = []
+    if metadata_file.exists():
+        with open(metadata_file, "r", encoding="utf-8") as f:
+            metadata = json.load(f)
+    metadata.append(record)
+    with open(metadata_file, "w", encoding="utf-8") as f:
+        json.dump(metadata, f, indent=2, ensure_ascii=False)
+
+
+def fetch_census(
+    dataset: str,
+    year: str,
+    variables: Dict[str, str],
+    state_fips: str = STATE_FIPS,
+    place_fips: str = PLACE_FIPS,
+    api_key: Optional[str] = None,
+) -> Optional[dict]:
     """
-    Consulta la API del US Census para Yonkers city, NY.
-    fips_state: 36 = Nueva York
-    fips_place: 86670 = Yonkers city
+    Consulta la API del US Census Bureau y devuelve el JSON crudo.
     """
-    url = f"{CENSUS_API_BASE}/{dataset}/{year}"
+    url = f"{BASE_URL}/{dataset}/{year}"
     params = {
-        "get": ",".join(variables),
-        "for": f"place:{fips_place}",
-        "in": f"state:{fips_state}",
+        "get": ",".join(variables.keys()),
+        "for": f"place:{place_fips}",
+        "in": f"state:{state_fips}",
     }
-    # headers = {"key": "TU_API_KEY"}  # descomentar si se usa clave
-    response = requests.get(url, params=params)  # , headers=headers)
-    response.raise_for_status()
-    return response.json()
+    headers = {}
+    if api_key:
+        headers["key"] = api_key
 
-# Variables ejemplo para 2020 (DP05 - perfil demográfico)
-# variables_2020 = ["NAME", "P1_001N", "P1_002N", "P1_003N"]  # población total, blanca, negra
-# data = get_census_data("dec/pl", 2020, variables_2020)
-# print(data[:5])
+    try:
+        print(f"  Consultando {dataset} {year}...")
+        response = requests.get(url, params=params, headers=headers, timeout=30)
+        response.raise_for_status()
+        data = response.json()
+        print(f"  OK: {len(data)} filas recibidas (incluyendo encabezado)")
+        return data
+    except requests.exceptions.RequestException as e:
+        print(f"  ERROR al consultar {dataset} {year}: {e}")
+        return None
 
-print("Función de extracción Census lista. Variables pendientes de definir por dataset.")
+
+def census_json_to_rows(data: dict) -> List[dict]:
+    """
+    Convierte la respuesta JSON del Census (lista de listas) a lista de diccionarios.
+    La primera fila es el encabezado con los nombres de las variables.
+    """
+    if not data or len(data) < 2:
+        return []
+
+    header = data[0]
+    rows: List[dict] = []
+    for row in data[1:]:
+        record: dict = {}
+        for i, col_name in enumerate(header):
+            if i < len(row):
+                record[col_name] = row[i]
+        rows.append(record)
+    return rows
+
+
+# --- Ejecución de descargas ---
+
+print("=== Descarga US Census - Yonkers, NY ===\n")
+
+# Decennial 2020
+data_2020 = fetch_census("dec/pl", "2020", DEC_2020_VARIABLES)
+if data_2020:
+    save_json(data_2020, "yonkers_census_2020_raw.json")
+    rows_2020 = census_json_to_rows(data_2020)
+    save_metadata({
+        "fuente": "US Census Bureau - Decennial Census 2020 (PL 94-171)",
+        "url": f"{BASE_URL}/dec/pl/2020",
+        "parametros": {"state": STATE_FIPS, "place": PLACE_FIPS},
+        "fecha_descarga": datetime.now().isoformat(),
+        "registros": len(rows_2020),
+        "variables": list(DEC_2020_VARIABLES.values()),
+        "archivo": "yonkers_census_2020_raw.json",
+    })
+
+# Decennial 2010
+data_2010 = fetch_census("dec/sf1", "2010", DEC_2010_VARIABLES)
+if data_2010:
+    save_json(data_2010, "yonkers_census_2010_raw.json")
+    rows_2010 = census_json_to_rows(data_2010)
+    save_metadata({
+        "fuente": "US Census Bureau - Decennial Census 2010 (SF1)",
+        "url": f"{BASE_URL}/dec/sf1/2010",
+        "parametros": {"state": STATE_FIPS, "place": PLACE_FIPS},
+        "fecha_descarga": datetime.now().isoformat(),
+        "registros": len(rows_2010),
+        "variables": list(DEC_2010_VARIABLES.values()),
+        "archivo": "yonkers_census_2010_raw.json",
+    })
+
+# ACS 5-year (últimos periodos disponibles)
+for end_year in ["2022", "2019"]:
+    data_acs = fetch_census("acs/acs5", end_year, ACS_VARIABLES)
+    if data_acs:
+        filename = f"yonkers_acs5_{end_year}_raw.json"
+        save_json(data_acs, filename)
+        rows_acs = census_json_to_rows(data_acs)
+        save_metadata({
+            "fuente": f"US Census Bureau - ACS 5-year ({end_year})",
+            "url": f"{BASE_URL}/acs/acs5/{end_year}",
+            "parametros": {"state": STATE_FIPS, "place": PLACE_FIPS},
+            "fecha_descarga": datetime.now().isoformat(),
+            "registros": len(rows_acs),
+            "periodo": f"{int(end_year)-4}-{end_year}",
+            "variables": list(ACS_VARIABLES.values()),
+            "archivo": filename,
+        })
+
+print("\nDescarga Census finalizada.")
 ```
 
 ### 4.2 Extracción: HUD PHA dataset (vivienda pública actual)
@@ -113,7 +264,7 @@ print("Función de extracción Census lista. Variables pendientes de definir por
 # HUD eGIS ArcGIS REST service para autoridades de vivienda pública
 HUD_PHA_URL = "https://egis.hud.gov/arcgis/rest/services/cpdmaps/pih/MapServer/5/query"
 
-def get_hud_pha_data(participant_code="NY003"):
+def get_hud_pha_data(participant_code: str = "NY003") -> Optional[dict]:
     """
     Consulta la capa de autoridades de vivienda pública de HUD.
     participant_code: NY003 = Municipal Housing Authority for the City of Yonkers
@@ -123,14 +274,34 @@ def get_hud_pha_data(participant_code="NY003"):
         "outFields": "*",
         "f": "json",
     }
-    response = requests.get(HUD_PHA_URL, params=params)
-    response.raise_for_status()
-    return response.json()
 
-# pha_data = get_hud_pha_data()
-# print(json.dumps(pha_data, indent=2)[:1000])
+    try:
+        print(f"  Consultando HUD eGIS ({participant_code})...")
+        response = requests.get(HUD_PHA_URL, params=params, timeout=30)
+        response.raise_for_status()
+        data = response.json()
+        print(f"  OK: {len(data.get('features', []))} feature(s) recibida(s)")
+        return data
+    except requests.exceptions.RequestException as e:
+        print(f"  ERROR al consultar HUD PHA: {e}")
+        return None
 
-print("Función de extracción HUD PHA lista.")
+
+pha_data = get_hud_pha_data("NY003")
+
+if pha_data:
+    save_json(pha_data, "yonkers_hud_pha_ny003_raw.json")
+    features = pha_data.get("features", [])
+    save_metadata({
+        "fuente": "HUD eGIS - Public Housing Authority dataset",
+        "url": HUD_PHA_URL,
+        "parametros": {"where": "PARTICIPANT_CODE = 'NY003'"},
+        "fecha_descarga": datetime.now().isoformat(),
+        "registros": len(features),
+        "archivo": "yonkers_hud_pha_ny003_raw.json",
+    })
+else:
+    print("No se pudieron descargar los datos de HUD PHA.")
 ```
 
 ### 4.3 Limpieza y transformación (Yonkers)
@@ -139,22 +310,90 @@ print("Función de extracción HUD PHA lista.")
 # | label: transform-yonkers
 # | echo: true
 
-# Placeholder: estructura esperada del DataFrame limpio para Yonkers
-yonkers_schema = {
-    "anio": int,
-    "poblacion": int,
-    "viviendas_totales": int,
-    "viviendas_ocupadas": int,
-    "viviendas_alquiler": int,
-    "viviendas_propiedad": int,
-    "valor_medio_vivienda": float,  # USD del año, ajustar por inflación
-    "alquiler_medio": float,
-    "vivienda_publica_unidades": int,
-    "section8_vales": int,
-    "poblacion_minoritaria_pct": float,
-}
+import pandas as pd
 
-print("Esquema de Yonkers definido. Pendiente de cargar datos reales.")
+def load_yonkers_raw() -> dict:
+    """Carga los archivos JSON crudos descargados en data/raw/."""
+    datasets = {}
+
+    for archivo in RAW_DIR.glob("yonkers_*_raw.json"):
+        nombre = archivo.stem.replace("_raw", "")
+        with open(archivo, "r", encoding="utf-8") as f:
+            datasets[nombre] = json.load(f)
+        print(f"  Cargado: {archivo.name}")
+
+    return datasets
+
+
+def census_rows_to_dataframe(data: dict, variable_map: Dict[str, str]) -> pd.DataFrame:
+    """
+    Convierte filas del Census a un DataFrame limpio con una fila por registro.
+    Añade columna 'anio' si está disponible en el nombre del archivo.
+    """
+    rows = census_json_to_rows(data)
+    if not rows:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(rows)
+
+    # Renombrar columnas usando el mapa de variables
+    rename_map = {k: v for k, v in variable_map.items() if k in df.columns}
+    df = df.rename(columns=rename_map)
+
+    # Mantener solo columnas amigables + geografía
+    cols_a_mantener = [v for v in variable_map.values() if v in df.columns]
+    geo_cols = [c for c in df.columns if c in ("state", "place", "NAME")]
+    df = df[geo_cols + cols_a_mantener]
+
+    # Convertir numéricos
+    for c in cols_a_mantener:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+
+    return df
+
+
+# Cargar datos descargados
+yonkers_raw = load_yonkers_raw()
+
+# Construir DataFrame unificado por año
+df_yonkers_list: List[pd.DataFrame] = []
+
+if "yonkers_census_2020" in yonkers_raw:
+    df_2020 = census_rows_to_dataframe(
+        yonkers_raw["yonkers_census_2020"], DEC_2020_VARIABLES
+    )
+    df_2020["anio"] = 2020
+    df_yonkers_list.append(df_2020)
+    print("  Procesado: Census 2020")
+
+if "yonkers_census_2010" in yonkers_raw:
+    df_2010 = census_rows_to_dataframe(
+        yonkers_raw["yonkers_census_2010"], DEC_2010_VARIABLES
+    )
+    df_2010["anio"] = 2010
+    df_yonkers_list.append(df_2010)
+    print("  Procesado: Census 2010")
+
+for end_year in ["2022", "2019"]:
+    key = f"yonkers_acs5_{end_year}"
+    if key in yonkers_raw:
+        df_acs = census_rows_to_dataframe(
+            yonkers_raw[key], ACS_VARIABLES
+        )
+        df_acs["anio"] = int(end_year)  # año final del periodo 5-year
+        df_acs["periodo_acs"] = f"{int(end_year)-4}-{end_year}"
+        df_yonkers_list.append(df_acs)
+        print(f"  Procesado: ACS 5-year {end_year}")
+
+if df_yonkers_list:
+    df_yonkers = pd.concat(df_yonkers_list, ignore_index=True, sort=False)
+    print(f"\nDataFrame unificado: {df_yonkers.shape[0]} filas, {df_yonkers.shape[1]} columnas")
+    print(df_yonkers.head())
+else:
+    df_yonkers = pd.DataFrame()
+    print("\nNo se cargaron datos de Yonkers. Ejecuta primero las celdas de extracción.")
+
+print("\nEsquema de Yonkers listo para transformación posterior.")
 ```
 
 ---
